@@ -50,51 +50,52 @@ The Orange Pi 5 is **not** a drop-in replacement for the Pi. Key differences:
 
 ## 1) Flash the OS
 
-### Recommended OS
+### OS: Arch Linux ARM
 
-Use **Ubuntu 22.04 Server (64-bit)** for the Orange Pi 5 — it has the best community support and up-to-date kernel.
+Arch Linux ARM (ALARM) on the Orange Pi 5 is a rolling-release, minimal base — no bloat, full control. Community images that work well for the RK3588/RK3588S:
 
-1. Download the Ubuntu Server image for your board from the [Orange Pi downloads page](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/service-and-support/Orange-Pi-5.html)
-   - Look for: `Orangepi5_x.x.x_ubuntu_jammy_server_linux5.x.x.7z`
-2. Extract the `.7z` archive (use 7-Zip on Windows or `7z x` on Linux/macOS)
-3. Flash to SD card or NVMe:
-   - **Balena Etcher** (GUI, all platforms): select the `.img` file, select your drive
-   - **dd** (Linux/macOS terminal):
-     ```bash
-     sudo dd if=orangepi5_ubuntu_server.img of=/dev/sdX bs=4M status=progress
-     sync
-     ```
-4. Insert the SD card / connect NVMe and boot
+- **Arch Linux ARM for RK3588** — community builds targeting the Orange Pi 5 family
+
+Flash the image to your SD card or NVMe:
+
+- **Balena Etcher** (GUI, all platforms): select the `.img` file, select your drive
+- **dd** (Linux/macOS terminal):
+  ```bash
+  sudo dd if=archlinuxarm-orangepi5.img of=/dev/sdX bs=4M status=progress
+  sync
+  ```
 
 ### Boot from NVMe SSD (Recommended)
 
-NVMe is dramatically faster than SD card. To boot from NVMe:
+NVMe is dramatically faster than SD card. The Orange Pi 5 has a built-in M.2 slot. To move from SD to NVMe after first boot:
 
-1. First boot from SD card with the image flashed to it
-2. Use the Orange Pi tool to flash the image to NVMe:
-   ```bash
-   sudo nand-sata-install
-   ```
-   Select **Boot from SSD** when prompted
-3. Shut down, remove SD card, reboot from NVMe
+```bash
+# Install the root filesystem to NVMe (tool name varies by image)
+sudo dd if=/dev/mmcblk1 of=/dev/nvme0n1 bs=4M status=progress
+# Or use the image's included migration script if provided
+```
+
+Then update `/boot/extlinux/extlinux.conf` (or equivalent) to point `root=` at the NVMe partition, shut down, remove the SD card, and reboot.
 
 ---
 
 ## 2) First Boot and SSH
 
-On first boot the board will resize its filesystem. Wait 30-60 seconds then connect:
+Default Arch Linux ARM credentials:
 
 ```bash
-ssh orangepi@<ip-address>
-# Default password: orangepi
+ssh alarm@<ip-address>
+# Default password: alarm
+# Root password: root
 ```
 
 Find the IP from your router's DHCP table, or connect a monitor/keyboard for first boot.
 
-**Change the default password immediately:**
+**Change passwords immediately:**
 
 ```bash
-passwd
+passwd          # change alarm user password
+sudo passwd root  # change root password
 ```
 
 ---
@@ -102,11 +103,15 @@ passwd
 ## 3) System Setup
 
 ```bash
+# Initialize the pacman keyring (required on first boot)
+sudo pacman-key --init
+sudo pacman-key --populate archlinuxarm
+
 # Update system
-sudo apt update && sudo apt upgrade -y
+sudo pacman -Syu
 
 # Install essential packages
-sudo apt install -y git curl build-essential
+sudo pacman -S --needed git curl base-devel
 
 # Set hostname (optional but useful)
 sudo hostnamectl set-hostname gateway-host
@@ -115,18 +120,42 @@ sudo hostnamectl set-hostname gateway-host
 sudo timedatectl set-timezone America/Chicago  # Change to your timezone
 ```
 
+### AUR Helper (Optional)
+
+An AUR helper makes installing community packages easier. `yay` is a popular choice:
+
+```bash
+git clone https://aur.archlinux.org/yay.git
+cd yay
+makepkg -si
+cd .. && rm -rf yay
+```
+
 ---
 
 ## 4) Install Node.js 22
 
+On Arch Linux ARM, Node.js is in the official repos and tracks current releases:
+
 ```bash
-# Install Node.js via NodeSource
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt install -y nodejs
+sudo pacman -S nodejs npm
 
 # Verify
-node --version  # Should show v22.x.x
+node --version  # Should show v22.x.x or later
 npm --version
+```
+
+If the packaged version is behind v22, use `nvm` to pin the version:
+
+```bash
+# Install nvm
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+source ~/.bashrc
+
+# Install and use Node 22
+nvm install 22
+nvm use 22
+nvm alias default 22
 ```
 
 ---
@@ -310,7 +339,7 @@ Most OpenClaw features work out of the box on ARM64 (aarch64):
 | WhatsApp (Baileys) | ✅           | Pure JS                                        |
 | Telegram           | ✅           | Pure JS                                        |
 | Discord            | ✅           | Pure JS                                        |
-| Chromium (browser) | ✅           | `sudo apt install chromium-browser`            |
+| Chromium (browser) | ✅           | `sudo pacman -S chromium`                      |
 | Sharp (images)     | ✅           | Prebuilt ARM64 binaries                        |
 | Playwright         | ✅           | Use system Chromium: `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` |
 
@@ -318,10 +347,10 @@ Most OpenClaw features work out of the box on ARM64 (aarch64):
 
 ```bash
 # Install system Chromium instead of downloading a separate binary
-sudo apt install -y chromium-browser
+sudo pacman -S chromium
 
 # Set env so Playwright uses it
-openclaw config set tools.browser.executablePath /usr/bin/chromium-browser
+openclaw config set tools.browser.executablePath /usr/bin/chromium
 ```
 
 ---
@@ -365,14 +394,33 @@ free -h
 
 ### SSH Drops / WiFi Instability
 
-Prefer Ethernet for a headless gateway. If using WiFi:
+Prefer Ethernet for a headless gateway. If using WiFi, disable power management permanently via a systemd service or NetworkManager config:
 
 ```bash
-# Disable power management
+# Disable immediately
 sudo iwconfig wlan0 power off
 
-# Make permanent (add to /etc/rc.local before exit 0)
-sudo sed -i 's/exit 0/iwconfig wlan0 power off\nexit 0/' /etc/rc.local
+# Make permanent via a one-shot systemd service
+sudo tee /etc/systemd/system/wifi-pm-off.service <<'EOF'
+[Unit]
+Description=Disable WiFi power management
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/sbin/iwconfig wlan0 power off
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl enable --now wifi-pm-off.service
+```
+
+Or if using NetworkManager, set it in the connection profile:
+
+```bash
+nmcli connection modify <ssid> 802-11-wireless.powersave 2
 ```
 
 ### "exec format error" for a Skill Binary
