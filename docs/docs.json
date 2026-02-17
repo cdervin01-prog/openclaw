@@ -1117,7 +1117,9 @@
               "platforms/fly",
               "platforms/hetzner",
               "platforms/gcp",
-              "platforms/exe-dev"
+              "platforms/exe-dev",
+              "platforms/raspberry-pi",
+              "platforms/orange-pi"
             ]
           },
           {

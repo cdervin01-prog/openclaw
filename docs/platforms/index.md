@@ -23,6 +23,11 @@ Native companion apps for Windows are also planned; the Gateway is recommended v
 - Windows: [Windows](/platforms/windows)
 - Linux: [Linux](/platforms/linux)
 
+## Single-board computers
+
+- Raspberry Pi: [Raspberry Pi](/platforms/raspberry-pi)
+- Orange Pi 5: [Orange Pi 5](/platforms/orange-pi)
+
 ## VPS & hosting
 
 - VPS hub: [VPS hosting](/vps)
